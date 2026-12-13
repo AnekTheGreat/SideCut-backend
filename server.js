@@ -741,8 +741,9 @@ app.post("/metadata", requireApiKey, async (req, res) => {
       res.json({ success: true, type, id, title: d.name, artist: d.owner?.display_name || "Various Artists", album: d.name, artwork: firstImageUrl(d.images), trackCount: tracks.length, tracks, url });
     }
   } catch (error) {
-    console.error("[/metadata] error:", error.message);
-    res.status(500).json({ success: false, error: "Failed: " + error.message });
+    const message = (error && (error.message || error.error_description || error.error || String(error))) || "unknown error";
+    console.error("[/metadata] error:", message);
+    res.status(500).json({ success: false, error: "Failed: " + message });
   }
 });
 
@@ -817,6 +818,33 @@ app.get("/download-status/:id", (req, res) => {
     estimatedRemainingSeconds: estimatedRemaining ? Math.round(estimatedRemaining) : null,
     error: status.error,
   });
+});
+
+app.post("/yt/stream", requireApiKey, async (req, res) => {
+  const { videoId, url, kind } = req.body || {};
+  const target = String(url || (videoId ? "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId) : "")).trim();
+  if (!/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(target)) {
+    return res.status(400).json({ success: false, error: "A YouTube link or videoId is required" });
+  }
+  const cookieFile = getCookieFile();
+  const format = kind === "video" ? "best[ext=mp4]/best" : "bestaudio[ext=m4a]/bestaudio/best";
+  const args = [
+    "--no-playlist", "--no-warnings", "--no-check-certificates",
+    "--get-url", "-f", format,
+    "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "--geo-bypass", "--geo-bypass-country", "US",
+  ];
+  if (cookieFile) args.push("--cookies", cookieFile);
+  args.push(target);
+  const result = await runYtDlp(args, { ytDlpPath, timeout: 90000 });
+  if (!result.ok) {
+    return res.status(502).json({ success: false, error: extractErrorLine(result.stderr, "the source refused this video") });
+  }
+  const urls = String(result.stdout || "").split("\n").map((s) => s.trim()).filter((u) => /^https?:\/\//i.test(u));
+  if (!urls.length) {
+    return res.status(502).json({ success: false, error: "the source returned no stream" });
+  }
+  res.json({ success: true, url: urls[0], urls, kind: kind === "video" ? "video" : "audio" });
 });
 
 app.post("/download", requireApiKey, async (req, res) => {
@@ -941,11 +969,12 @@ app.post("/download", requireApiKey, async (req, res) => {
       delete downloadProgress[id];
     });
   } catch (error) {
-    console.error("[/download] error:", error.message);
-    downloadProgress[id] = { stage: "failed", error: error.message };
+    const message = (error && (error.message || error.error_description || error.error || String(error))) || "unknown error";
+    console.error("[/download] error:", message);
+    downloadProgress[id] = { stage: "failed", error: message };
     cleanup();
     delete downloadProgress[id];
-    if (!res.headersSent) res.status(500).json({ success: false, error: "Download failed: " + error.message });
+    if (!res.headersSent) res.status(500).json({ success: false, error: "Download failed: " + message });
   }
   function cleanup() {
     [artworkPath, ...tempFiles].forEach((f) => safeUnlink(f));
