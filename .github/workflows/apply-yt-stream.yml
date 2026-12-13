@@ -1,0 +1,34 @@
+name: Apply the YouTube stream resolver
+
+# One-shot: applies dev/patch-yt-stream.py to server.js, checks that the server
+# parses, and commits the result. The workflow file itself is not committed by
+# this run, so the Actions token never tries to write under .github/workflows.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the patch
+        run: python3 dev/patch-yt-stream.py
+      - name: Check the server parses
+        run: node --check server.js && node --check lib/ytdlp.js
+      - name: Commit
+        run: |
+          set -euo pipefail
+          git config user.name 'SideCut backend'
+          git config user.email 'actions@github.com'
+          git add server.js lib/ytdlp.js
+          if git diff --cached --quiet; then
+            echo 'Nothing to commit.'
+            exit 0
+          fi
+          git commit -m 'Add the YouTube stream endpoint and fix the proxy option'
+          git push
