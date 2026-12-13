@@ -835,7 +835,11 @@ app.post("/yt/stream", requireApiKey, async (req, res) => {
     "--geo-bypass", "--geo-bypass-country", "US",
   ];
   const poToken = await generatePoToken();
-  const extractorArgs = poToken ? `youtube:player_client=web;po_token=gvs:${poToken}` : "";
+  let extractorArgs = "";
+  if (poToken) {
+    extractorArgs = `youtube:player_client=web;po_token=gvs:${poToken}`;
+    if (cachedContentBinding) extractorArgs += `;visitor_data=${cachedContentBinding}`;
+  }
   if (extractorArgs) args.unshift("--extractor-args", extractorArgs);
   if (cookieFile) args.push("--cookies", cookieFile);
   args.push(target);
