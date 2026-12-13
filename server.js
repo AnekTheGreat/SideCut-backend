@@ -834,6 +834,9 @@ app.post("/yt/stream", requireApiKey, async (req, res) => {
     "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "--geo-bypass", "--geo-bypass-country", "US",
   ];
+  const poToken = await generatePoToken();
+  const extractorArgs = poToken ? `youtube:player_client=web;po_token=gvs:${poToken}` : "";
+  if (extractorArgs) args.unshift("--extractor-args", extractorArgs);
   if (cookieFile) args.push("--cookies", cookieFile);
   args.push(target);
   const result = await runYtDlp(args, { ytDlpPath, timeout: 90000 });
