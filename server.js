@@ -827,7 +827,7 @@ app.post("/yt/stream", requireApiKey, async (req, res) => {
     return res.status(400).json({ success: false, error: "A YouTube link or videoId is required" });
   }
   const cookieFile = getCookieFile();
-  const format = kind === "video" ? "best[ext=mp4]/best" : "bestaudio[ext=m4a]/bestaudio/best";
+  const format = kind === "video" ? "best[ext=mp4]/best" : "bestaudio/best";
   const args = [
     "--no-playlist", "--no-warnings", "--no-check-certificates",
     "--get-url", "-f", format,
